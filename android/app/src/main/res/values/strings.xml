@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Remote Potato</string>
+    <string name="setup_title">Remote Potato</string>
+    <string name="setup_hint">Scan the QR code shown in the laptop terminal (local mode) or in the browser extension popup (extension mode).</string>
+    <string name="url_hint">http://192.168.1.50:8765/?token=…</string>
+    <string name="scan">Scan QR code</string>
+    <string name="open">Open</string>
+    <string name="volume_keys">Phone volume buttons control the laptop</string>
+    <string name="scan_prompt">Point the camera at the Remote Potato QR code</string>
+    <string name="bad_url">That doesn\'t look like a Remote Potato link (expected http:// or https://).</string>
+    <string name="load_error">Can\'t reach %1$s. Same Wi-Fi? Server running? Firewall?</string>
+</resources>
