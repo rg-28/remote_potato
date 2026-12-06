@@ -457,3 +457,14 @@ docs/         PROTOCOL.md
 
 Dependencies are pinned in `server/requirements.txt` (websockets, pynput + its platform deps, qrcode)
 and `relay/requirements.txt` (websockets, qrcode). The web UI and extension have no dependencies.
+
+---
+
+## License
+
+[MIT](LICENSE) © 2026 Rajan Gupta.
+
+Third-party dependencies keep their own licenses: websockets, qrcode, evdev and colorama (BSD),
+six (MIT), pynput and python-xlib (LGPL; installed separately, unmodified), and ZXing /
+zxing-android-embedded (Apache-2.0), which is bundled into the Android APK. If you distribute the
+APK, include ZXing's Apache-2.0 notice; the extension and web UI bundle no third-party code.
