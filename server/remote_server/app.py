@@ -30,7 +30,7 @@ log = logging.getLogger(__name__)
 
 MAX_MESSAGE_BYTES = 1024
 VOLUME_COMMANDS = {"volume_up", "volume_down", "mute", "set_volume"}
-CSP = ("default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; "
+CSP = ("default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data: https:; "
        "connect-src 'self' ws: wss:; base-uri 'none'; form-action 'self'; frame-ancestors 'none'")
 
 

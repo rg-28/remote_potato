@@ -8,6 +8,7 @@ SIMPLE_COMMANDS = frozenset({
     "play_pause", "play", "pause",
     "volume_up", "volume_down", "mute",
     "next", "prev", "fullscreen",
+    "skip",  # press the site's Skip Ad / Skip Intro button (extension only)
 })
 ALL_COMMANDS = SIMPLE_COMMANDS | {"seek", "seek_to", "set_volume", "mouse_move", "mouse_click", "scroll"}
 MOUSE_COMMANDS = frozenset({"mouse_move", "mouse_click", "scroll"})

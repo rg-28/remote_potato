@@ -28,7 +28,7 @@ def firefox_manifest(base: dict) -> dict:
     m = json.loads(json.dumps(base))
     m.pop("minimum_chrome_version", None)
     m["background"] = {"scripts": ["background.js"]}
-    m["browser_specific_settings"] = {"gecko": {"id": GECKO_ID, "strict_min_version": "121.0"}}
+    m["browser_specific_settings"] = {"gecko": {"id": GECKO_ID, "strict_min_version": "128.0"}}
     return m
 
 

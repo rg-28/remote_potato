@@ -41,13 +41,15 @@ log = logging.getLogger("relay")
 CODE_LEN = 6
 CODE_RE = re.compile(f"^[{TOKEN_ALPHABET}]{{{CODE_LEN}}}$")
 EXT_CAPS = ["play_pause", "play", "pause", "volume_up", "volume_down", "mute", "seek", "seek_to",
-            "next", "prev", "fullscreen", "set_volume", "status"]
+            "next", "prev", "fullscreen", "set_volume", "skip", "status"]
 STATUS_FIELDS = {"paused": bool, "volume": (int, float), "muted": bool, "time": (int, float),
-                 "duration": (int, float), "title": str, "site": str, "fullscreen": bool}
-FORWARDED_EXT_ERRORS = {"no_video", "no_tab", "failed", "unsupported"}
+                 "duration": (int, float), "title": str, "site": str, "fullscreen": bool,
+                 "canSkip": bool, "artwork": str, "artist": str}
+MAX_ARTWORK_URL = 600
+FORWARDED_EXT_ERRORS = {"no_video", "no_tab", "failed", "unsupported", "no_skip"}
 CLOSE_REPLACED = 4000
 CLOSE_ROOM_GONE = 4004
-CSP = ("default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; "
+CSP = ("default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data: https:; "
        "connect-src 'self' ws: wss:; base-uri 'none'; form-action 'self'; frame-ancestors 'none'")
 
 
@@ -72,6 +74,13 @@ def sanitize_status(msg: dict) -> dict:
         value = msg.get(key)
         if isinstance(value, types) and not (types is not bool and isinstance(value, bool)):
             out[key] = value[:200] if isinstance(value, str) else value
+    # Artwork is shown on the phone: only plain https image URLs, never data:/javascript:/http.
+    art = msg.get("artwork")
+    if isinstance(art, str) and art.startswith("https://") and len(art) <= MAX_ARTWORK_URL \
+            and not any(c in art for c in '"\'\\<> \n\r'):
+        out["artwork"] = art
+    else:
+        out.pop("artwork", None)
     return out
 
 

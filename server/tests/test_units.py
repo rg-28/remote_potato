@@ -87,7 +87,7 @@ class ControllerTests(unittest.TestCase):
 
     def test_unsupported(self):
         c = Controller(self.backend)
-        for cmd in ({"cmd": "play"}, {"cmd": "seek_to", "value": 3}, {"cmd": "set_volume", "value": 3}):
+        for cmd in ({"cmd": "play"}, {"cmd": "skip"}, {"cmd": "seek_to", "value": 3}, {"cmd": "set_volume", "value": 3}):
             with self.assertRaises(UnsupportedCommand):
                 c.handle(parse_command(cmd))
         self.assertNotIn("set_volume", c.caps)

@@ -9,24 +9,40 @@
   const VOLUME_STEP = 0.05;
   const PSEUDO_CLASS = 'rp-pseudo-fs';
 
-  // Site-specific bits that HTML5 can't express (next/previous, nicer titles, player container).
+  // Site-specific bits that HTML5 can't express (fallback next/previous buttons, nicer titles,
+  // player container). Next/previous first go through the page's Media Session (see mainworld.js).
   const SITES = [
+    {
+      match: /^music\.youtube\.com$/,
+      next: ['ytmusic-player-bar .next-button'],
+      prev: ['ytmusic-player-bar .previous-button'],
+      skip: ['.ytp-skip-ad-button', '.ytp-ad-skip-button-modern', '.ytp-ad-skip-button'],
+      container: ['#movie_player', '.html5-video-player'],
+      title: (t) => t.replace(/\s+-\s+YouTube Music$/, ''),
+    },
     {
       match: /(^|\.)youtube\.com$/,
       next: ['.ytp-next-button'],
       prev: ['.ytp-prev-button'],
+      skip: ['.ytp-skip-ad-button', '.ytp-ad-skip-button-modern', '.ytp-ad-skip-button'],
       container: ['#movie_player', '.html5-video-player'],
       title: (t) => t.replace(/^\(\d+\)\s*/, '').replace(/\s+-\s+YouTube$/, ''),
+      historyPrev: true,
+      artwork: () => {  // when the page hasn't set Media Session artwork yet
+        const id = new URLSearchParams(location.search).get('v');
+        return id && /^[\w-]{6,20}$/.test(id) ? `https://i.ytimg.com/vi/${id}/hqdefault.jpg` : '';
+      },  // outside playlists, YouTube's "previous video" is the browser's Back
     },
     {
       match: /(^|\.)(primevideo\.com|amazon\.[a-z.]+)$/,
       next: ['.atvwebplayersdk-nexttitle-button', '[class*="nexttitle-button"]'],
       prev: [],
+      skip: ['.atvwebplayersdk-skipelement-button', '[class*="skipelement-button"]'],  // intro / recap
       container: ['.webPlayerSDKContainer', '[id^="dv-web-player"]', '.webPlayerContainer'],
       title: (t) => t.replace(/^(Prime Video:|Amazon\.[a-z.]+:)\s*/i, '').replace(/\s*[|-]\s*Prime Video$/i, ''),
     },
   ];
-  const site = SITES.find((s) => s.match.test(location.hostname)) || { next: [], prev: [], container: [] };
+  const site = SITES.find((s) => s.match.test(location.hostname)) || { next: [], prev: [], skip: [], container: [] };
 
   // ---------- finding the main video ----------
 
@@ -90,6 +106,27 @@
     return t.trim().slice(0, 200);
   }
 
+  // Largest image the page published through the Media Session API (what OS media widgets show).
+  function artwork() {
+    try {
+      const images = navigator.mediaSession?.metadata?.artwork || [];
+      let best = null, bestSize = -1;
+      for (const img of images) {
+        const size = parseInt(String(img.sizes || '').split(/[x\s]/i)[0], 10) || 0;
+        if (size > bestSize) { best = img; bestSize = size; }
+      }
+      if (best?.src) {
+        const url = new URL(best.src, location.href).href;
+        if (url.startsWith('https://')) return url.slice(0, 600);
+      }
+    } catch {}
+    return site.artwork ? site.artwork() : '';
+  }
+
+  function artist() {
+    try { return String(navigator.mediaSession?.metadata?.artist || '').slice(0, 200); } catch { return ''; }
+  }
+
   function statusOf(v) {
     const dur = Number.isFinite(v.duration) ? v.duration : 0;
     return {
@@ -101,6 +138,9 @@
       title: cleanTitle(),
       site: location.hostname.replace(/^www\./, ''),
       fullscreen: !!document.fullscreenElement || pseudo !== null,
+      canSkip: findSkipButton() !== null,
+      artwork: artwork(),
+      artist: artist(),
     };
   }
 
@@ -155,15 +195,56 @@
     if (v.volume > 0 && v.muted) v.muted = false;
   }
 
+  // Sites often keep these buttons in the DOM but hidden (YouTube's current player hides its next
+  // button), and a hidden button still works when clicked; only skip disabled ones.
   function clickFirst(selectors) {
     for (const sel of selectors) {
       const el = document.querySelector(sel);
-      if (el && el.offsetParent !== null && !el.disabled) {
+      if (el && !el.disabled && el.getAttribute('aria-disabled') !== 'true') {
         el.click();
         return true;
       }
     }
     return false;
+  }
+
+  // ----- skip (ads, intros, recaps) -----
+  // Site selectors first, then any visible, short "Skip …" control (Skip Ad, Skip Intro, Skip Recap).
+  const SKIP_TEXT = /^skip\b/i;
+  const NOT_SKIP = /skip (to )?(navigation|nav|main|content)|skip in \d/i;  // accessibility links, countdowns
+
+  function isShown(el) {
+    if (!el.getClientRects().length) return false;
+    const style = getComputedStyle(el);
+    return style.visibility !== 'hidden' && Number(style.opacity) > 0.05;
+  }
+
+  function findSkipButton() {
+    for (const sel of site.skip) {
+      const el = document.querySelector(sel);
+      if (el && isShown(el) && !el.disabled) return el;
+    }
+    for (const el of document.querySelectorAll('button, [role="button"], a, [class*="skip" i]')) {
+      const label = (el.getAttribute('aria-label') || el.textContent || '').trim();
+      if (label.length <= 30 && SKIP_TEXT.test(label) && !NOT_SKIP.test(label) && !el.disabled && isShown(el)) {
+        return el;
+      }
+    }
+    return null;
+  }
+
+  function clickSkip() {
+    const el = findSkipButton();
+    if (!el) return false;
+    el.click();
+    return true;
+  }
+
+  // Invoke the page's own Media Session handler (what the keyboard's media keys do).
+  // mainworld.js cancels the event when the page has a handler for the action.
+  function mediaSessionAction(action) {
+    const event = new CustomEvent('remote-potato:action', { detail: action, cancelable: true });
+    return !document.dispatchEvent(event);
   }
 
   // ----- fullscreen -----
@@ -308,11 +389,21 @@
       case 'seek_to': seekTo(v, cmd.value); break;
       case 'fullscreen': extra = await toggleFullscreen(v); break;
       case 'next':
-        if (!clickFirst(site.next)) return { ok: false, error: 'unsupported', status: statusOf(v) };
+        if (!mediaSessionAction('nexttrack') && !clickFirst(site.next)) {
+          return { ok: false, error: 'unsupported', status: statusOf(v) };
+        }
+        break;
+      case 'skip':
+        if (!clickSkip()) return { ok: false, error: 'no_skip', status: statusOf(v) };
         break;
       case 'prev':
-        // Like most players: restart the current video unless we're at its very beginning.
-        if (v.currentTime > 3 || !clickFirst(site.prev)) seekTo(v, 0);
+        // A site handler decides itself between "restart" and "previous", like its own button.
+        if (mediaSessionAction('previoustrack')) break;
+        // Otherwise behave like most players: restart unless we're already at the beginning.
+        if (v.currentTime > 3) seekTo(v, 0);
+        else if (clickFirst(site.prev)) break;
+        else if (site.historyPrev && history.length > 1) history.back();
+        else seekTo(v, 0);
         break;
       default:
         return { ok: false, error: 'unsupported' };

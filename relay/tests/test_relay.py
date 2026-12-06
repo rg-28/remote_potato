@@ -75,6 +75,7 @@ class PairingTests(RelayTestCase):
             self.assertEqual(hello["mode"], "relay")
             self.assertTrue(hello["peer"])
             self.assertIn("seek_to", hello["caps"])
+            self.assertIn("skip", hello["caps"])
             self.assertEqual(await self.recv(ext), {"t": "peer", "connected": True})
 
             # phone -> extension
@@ -94,9 +95,12 @@ class PairingTests(RelayTestCase):
             self.assertEqual(len(status["title"]), 200)
             self.assertEqual(status["time"], 12.5)
 
-            # extension errors worth showing are forwarded
-            await ext.send(json.dumps({"t": "error", "code": "no_video"}))
-            self.assertEqual(await self.recv(phone), {"t": "error", "code": "no_video"})
+            # skip is forwarded; extension errors worth showing come back
+            await phone.send(json.dumps({"t": "cmd", "cmd": "skip"}))
+            self.assertEqual(await self.recv(ext), {"t": "cmd", "cmd": "skip"})
+            for code in ("no_video", "no_skip"):
+                await ext.send(json.dumps({"t": "error", "code": code}))
+                self.assertEqual(await self.recv(phone), {"t": "error", "code": code})
 
         self.assertEqual(await self.recv(ext), {"t": "peer", "connected": False})
         await ext.close()
@@ -314,9 +318,18 @@ class HttpTests(RelayTestCase):
 
 
 class SanitizeTests(unittest.TestCase):
+    def test_artwork_only_plain_https(self):
+        ok = "https://i.ytimg.com/vi/abc/hqdefault.jpg"
+        self.assertEqual(relay_mod.sanitize_status({"artwork": ok, "artist": "Blender"}),
+                         {"t": "status", "artwork": ok, "artist": "Blender"})
+        for bad in ("http://x/a.png", "javascript:alert(1)", "data:image/png;base64,AA", 'https://x/a.png") x',
+                    "https://x/" + "a" * 700, 42):
+            self.assertNotIn("artwork", relay_mod.sanitize_status({"artwork": bad}), bad)
+
     def test_types(self):
-        out = relay_mod.sanitize_status({"paused": "yes", "volume": True, "time": 3, "muted": False})
-        self.assertEqual(out, {"t": "status", "time": 3, "muted": False})
+        out = relay_mod.sanitize_status({"paused": "yes", "volume": True, "time": 3, "muted": False,
+                                         "canSkip": True})
+        self.assertEqual(out, {"t": "status", "time": 3, "muted": False, "canSkip": True})
 
 
 if __name__ == "__main__":

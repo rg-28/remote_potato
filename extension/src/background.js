@@ -6,7 +6,7 @@
 const DEFAULTS = { relayUrl: 'wss://localhost:8080', enabled: true, autoStartRelay: true };
 const NATIVE_HOST = 'com.remotepotato.relay';  // registered by scripts/install-native-host.*
 const ALLOWED_CMDS = new Set(['play_pause', 'play', 'pause', 'volume_up', 'volume_down', 'mute',
-  'seek', 'seek_to', 'next', 'prev', 'fullscreen', 'set_volume']);
+  'seek', 'seek_to', 'next', 'prev', 'fullscreen', 'set_volume', 'skip']);
 const FRAME_TTL_MS = 20000;   // content scripts heartbeat every 5 s while they have a video
 
 const state = { conn: 'disconnected', code: null, phoneUrl: null, peer: false, error: null,
@@ -400,8 +400,11 @@ chrome.runtime.onInstalled.addListener(async () => {
   // Declared content scripts only reach pages loaded after install; inject into open tabs too.
   const tabs = await chrome.tabs.query({ url: ['http://*/*', 'https://*/*'] });
   for (const tab of tabs) {
-    chrome.scripting.executeScript({ target: { tabId: tab.id, allFrames: true }, files: ['content.js'] })
-      .catch(() => {});
+    const target = { tabId: tab.id, allFrames: true };
+    // Handlers a page registered before this point aren't seen; most sites re-register on the
+    // next track, and a reload fixes the rest.
+    chrome.scripting.executeScript({ target, files: ['mainworld.js'], world: 'MAIN' }).catch(() => {});
+    chrome.scripting.executeScript({ target, files: ['content.js'] }).catch(() => {});
   }
   startLocalRelay();
   connect();

@@ -27,6 +27,7 @@ Mouse commands (Mode A only): 120/s. Error replies are throttled to 1 per second
 
 ```jsonc
 {"t": "cmd", "cmd": "play_pause"}          // also: play, pause, volume_up, volume_down, mute, next, prev, fullscreen
+{"t": "cmd", "cmd": "skip"}                // Mode B: press the site's visible Skip Ad / Skip Intro / Skip Recap button
 {"t": "cmd", "cmd": "seek", "delta": -10}  // seconds, ±3600, non-zero
 {"t": "cmd", "cmd": "seek_to", "value": 95.5}   // absolute seconds (Mode B)
 {"t": "cmd", "cmd": "set_volume", "value": 40}  // 0..100
@@ -45,9 +46,10 @@ Mouse commands (Mode A only): 120/s. Error replies are throttled to 1 per second
 {"t": "profile", "profile": "browser"}
 {"t": "peer", "connected": false}
 {"t": "status", "paused": false, "volume": 0.8, "muted": false, "time": 61.2, "duration": 5400,
- "title": "…", "site": "primevideo.com", "fullscreen": false}   // Mode B; Mode A sends only volume/muted (Linux)
+ "title": "…", "site": "primevideo.com", "fullscreen": false, "canSkip": false,
+ "artist": "…", "artwork": "https://…"}   // artwork: https image URLs only (the relay drops anything else)   // Mode B; Mode A sends only volume/muted (Linux)
 {"t": "error", "code": "rate_limited" | "bad_json" | "bad_request" | "unknown_command" | "unknown_type"
-                     | "unsupported" | "no_peer" | "no_video" | "no_tab" | "failed" | "busy"
+                     | "unsupported" | "no_peer" | "no_video" | "no_tab" | "no_skip" | "failed" | "busy"
                      | "replaced" | "room_closed", "detail": "…"}
 ```
 
@@ -63,7 +65,7 @@ Close codes: `4000` means another phone took over this pairing code (the UI stop
 // extension -> relay
 {"t": "register", "code": "K7M2QX", "secret": "…", "version": 1}  // code/secret optional: reclaim a previous code
 {"t": "status", ...same fields as above...}   // sanitised by the relay, max 10/s
-{"t": "error", "code": "no_video" | "no_tab" | "failed" | "unsupported"}   // forwarded to the phone
+{"t": "error", "code": "no_video" | "no_tab" | "failed" | "unsupported" | "no_skip"}   // forwarded to the phone
 {"t": "new_code"}                              // rotate code; the current phone is disconnected
 {"t": "ping"}
 

@@ -82,7 +82,26 @@ def make_site(d: Path):
     (d / "index.html").write_text("""<!doctype html><title>Test Movie</title>
 <style>body{margin:0;background:#222} #wrap{width:640px;height:360px;margin:20px}</style>
 <div id="wrap"><video id="main" src="main.webm" width="640" height="360" controls preload="auto"></video></div>
-<video id="preview" src="preview.webm" width="160" height="90" muted loop autoplay></video>""")
+<video id="preview" src="preview.webm" width="160" height="90" muted loop autoplay></video>
+<script>
+  navigator.mediaSession.metadata = new MediaMetadata({title: "Test Movie", artist: "Test Studio",
+    artwork: [{src: "https://example.invalid/small.png", sizes: "96x96"},
+              {src: "https://example.invalid/large.png", sizes: "512x512"}]});
+</script>""")
+    (d / "session.html").write_text("""<!doctype html><title>Playlist page</title>
+<a href="#content" id="a11y">Skip navigation</a>
+<button id="countdown">Skip in 5</button>
+<video id="main" src="main.webm" width="640" height="360" controls preload="auto"></video>
+<div role="button" class="player-skip" id="skip-intro" hidden>Skip Intro</div>
+<script>
+  window.calls = [];
+  for (const id of ["a11y", "countdown", "skip-intro"]) {
+    document.getElementById(id).addEventListener("click", (e) => { e.preventDefault(); window.calls.push(id); });
+  }
+  for (const action of ["nexttrack", "previoustrack"]) {
+    navigator.mediaSession.setActionHandler(action, () => window.calls.push(action));
+  }
+</script>""")
     (d / "embed.html").write_text("""<!doctype html><title>Embed page</title>
 <p>An article with an embedded player:</p><iframe id="f" src="index.html" width="760" height="560"></iframe>""")
 
@@ -211,6 +230,35 @@ def test_mode_b(driver, loop):
     phone.send("play_pause")
     check("play_pause pauses", wait_for(lambda: video(driver)["paused"]))
 
+    # A page with Media Session handlers (YouTube, YouTube Music, Spotify...): next/prev use them.
+    driver.get(f"http://127.0.0.1:{PAGE_PORT}/session.html")
+    wait_for(lambda: video(driver)["ready"] >= 2)
+    time.sleep(1.0)
+    phone.send("next")
+    check("next calls the page's media session handler",
+          wait_for(lambda: driver.execute_script("return window.calls") == ["nexttrack"]),
+          driver.execute_script("return window.calls"))
+    phone.send("prev")
+    check("prev calls the page's media session handler",
+          wait_for(lambda: driver.execute_script("return window.calls") == ["nexttrack", "previoustrack"]),
+          driver.execute_script("return window.calls"))
+
+    # Skip: nothing skippable yet (only an a11y link and a countdown) -> "no_skip", nothing clicked.
+    phone.msgs.clear()
+    phone.send("skip")
+    err = wait_for(lambda: phone.last("error"))
+    check("skip with nothing to skip -> 'no_skip'", err and err["code"] == "no_skip", err)
+    check("skip ignores 'Skip navigation' and 'Skip in 5'",
+          driver.execute_script("return window.calls").count("a11y") == 0
+          and driver.execute_script("return window.calls").count("countdown") == 0)
+    driver.execute_script("document.getElementById('skip-intro').hidden = false")
+    check("status reports canSkip when a Skip button appears",
+          wait_for(lambda: (phone.last("status") or {}).get("canSkip") is True, timeout=8), phone.last("status"))
+    phone.send("skip")
+    check("skip clicks the visible Skip Intro button",
+          wait_for(lambda: "skip-intro" in driver.execute_script("return window.calls")),
+          driver.execute_script("return window.calls"))
+
     # Embedded player inside an iframe.
     driver.get(f"http://127.0.0.1:{PAGE_PORT}/embed.html")
     driver.switch_to.frame(driver.find_element(By.ID, "f"))
@@ -246,6 +294,11 @@ def test_mode_b(driver, loop):
           wait_for(lambda: driver.find_element(By.ID, "title").text == "Test Movie"),
           driver.find_element(By.ID, "title").text)
     check("touchpad hidden in relay mode", not driver.find_element(By.ID, "touchpad-section").is_displayed())
+    check("web UI shows artist and uses the largest https artwork",
+          wait_for(lambda: "Test Studio" in driver.find_element(By.ID, "subtitle").text
+                   and driver.find_element(By.ID, "art").get_attribute("src") == "https://example.invalid/large.png"),
+          (driver.find_element(By.ID, "subtitle").text, driver.find_element(By.ID, "art").get_attribute("src")))
+    check("Skip button shown in relay mode", driver.find_element(By.ID, "skip").is_displayed())
     driver.find_element(By.ID, "play").click()
     driver.switch_to.window(main_tab)
     driver.switch_to.frame(driver.find_element(By.ID, "f"))
@@ -275,6 +328,7 @@ def test_mode_a(driver, backend):
           driver.find_element(By.ID, "conn-text").text)
     check("profile switch visible", driver.find_element(By.ID, "profile").is_displayed())
     check("now-playing hidden in local mode", not driver.find_element(By.ID, "now").is_displayed())
+    check("Skip button hidden in local mode", not driver.find_element(By.ID, "skip").is_displayed())
 
     for sel in ('#play', '[data-cmd="volume_up"]', '[data-cmd="mute"]', '[data-cmd="seek"][data-delta="-10"]',
                 '[data-cmd="fullscreen"]', '[data-cmd="next"]'):
@@ -295,6 +349,7 @@ def test_mode_a(driver, backend):
 
     backend.actions.clear()
     driver.find_element(By.ID, "touchpad-toggle").click()
+    time.sleep(1.0)  # the page smooth-scrolls the touchpad into view
     pad = driver.find_element(By.ID, "touchpad")
     ActionChains(driver).move_to_element(pad).click_and_hold().move_by_offset(40, 25).move_by_offset(30, 0) \
         .release().perform()
@@ -305,6 +360,22 @@ def test_mode_a(driver, backend):
     backend.actions.clear()
     ActionChains(driver).move_to_element(pad).click().perform()
     check("touchpad tap -> left click", wait_for(lambda: ("click", "left") in backend.actions), backend.actions)
+
+    # Gestures on the now-playing card (profile is "browser" here: seek=arrows, volume=up/down, play=space).
+    art = driver.find_element(By.CSS_SELECTOR, "#hero .art")
+    driver.execute_script("arguments[0].scrollIntoView({block: 'center'})", art)
+    time.sleep(0.3)
+    backend.actions.clear()
+    ActionChains(driver).move_to_element(art).click_and_hold().move_by_offset(-90, 0).release().perform()
+    check("swipe left on the card seeks back", wait_for(lambda: ("tap", "left", ()) in backend.actions), backend.actions)
+    backend.actions.clear()
+    ActionChains(driver).move_to_element(art).click_and_hold().move_by_offset(0, -70).release().perform()
+    check("swipe up on the card raises volume",
+          wait_for(lambda: backend.actions and all(a == ("tap", "up", ()) for a in backend.actions)), backend.actions)
+    backend.actions.clear()
+    ActionChains(driver).move_to_element(art).double_click().perform()
+    check("double-tap on the card toggles playback", wait_for(lambda: backend.actions == [("tap", "space", ())]),
+          backend.actions)
 
     driver.get(f"http://127.0.0.1:{LOCAL_PORT}/?token=WRONGPIN")
     check("wrong PIN is explained",
