@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Remote Potato</title>
+<link rel="stylesheet" href="popup.css">
+<script src="popup.js" defer></script>
+</head>
+<body>
+  <header>
+    <img src="icons/icon-32.png" alt="" width="20" height="20">
+    <strong>Remote Potato</strong>
+    <span id="conn" class="pill">…</span>
+  </header>
+
+  <section id="pairing" hidden>
+    <div class="label">Pairing code</div>
+    <div id="code" class="code">––––––</div>
+    <img id="qr" class="qr" alt="QR code for the phone" hidden>
+    <div class="url-row">
+      <input id="phone-url" readonly aria-label="Phone URL">
+      <button id="copy" type="button">Copy</button>
+    </div>
+    <div id="peer" class="peer">Phone: not connected</div>
+  </section>
+
+  <section id="error" class="error" hidden></section>
+
+  <section id="local-relay" class="local-relay" hidden>
+    <span id="local-relay-text"></span>
+    <button id="accept-cert" type="button" hidden>Open relay page</button>
+  </section>
+
+  <section class="target">
+    <div class="label">Controlling</div>
+    <div id="target" class="target-title">No video found yet</div>
+    <div class="row">
+      <button id="pin" type="button">Control this tab</button>
+      <button id="unpin" type="button" hidden>Auto-select</button>
+    </div>
+  </section>
+
+  <details id="settings">
+    <summary>Settings</summary>
+    <label>Relay URL
+      <input id="relay-url" placeholder="wss://remote.example.com" spellcheck="false">
+    </label>
+    <label class="check"><input id="enabled" type="checkbox"> Connected to relay</label>
+    <label class="check"><input id="auto-relay" type="checkbox"> Start the relay on this computer with the browser</label>
+    <div class="row">
+      <button id="save" type="button" class="primary">Save</button>
+      <button id="new-code" type="button">New code</button>
+    </div>
+    <p class="hint">Use <code>wss://</code> for a public relay. A new code disconnects the current phone.</p>
+  </details>
+</body>
+</html>
