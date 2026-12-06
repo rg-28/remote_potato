@@ -1,0 +1,27 @@
+# Public deployment with automatic HTTPS (Let's Encrypt) via Caddy.
+#   cd relay/deploy && DOMAIN=remote.example.com docker compose up -d --build
+# DNS for $DOMAIN must point at this host, and ports 80 + 443 must be reachable.
+services:
+  relay:
+    build:
+      context: ../..
+      dockerfile: relay/Dockerfile
+    environment:
+      PUBLIC_URL: https://${DOMAIN:?set DOMAIN}
+      TRUST_PROXY: "1"
+    restart: unless-stopped
+    expose: ["8080"]
+
+  caddy:
+    image: caddy:2.8.4-alpine
+    environment:
+      DOMAIN: ${DOMAIN}
+    ports: ["80:80", "443:443"]
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+    restart: unless-stopped
+    depends_on: [relay]
+
+volumes:
+  caddy_data:

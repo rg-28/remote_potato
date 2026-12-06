@@ -1,0 +1,11 @@
+**/.venv
+**/__pycache__
+**/*.pyc
+.git
+android
+extension
+docs
+scripts
+relay/tests
+relay/certs
+relay/native-host
