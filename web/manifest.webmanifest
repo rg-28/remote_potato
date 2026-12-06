@@ -1,0 +1,12 @@
+{
+  "name": "Remote Potato",
+  "short_name": "Remote",
+  "description": "Use your phone as a media remote for your laptop.",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#101217",
+  "theme_color": "#101217",
+  "icons": [
+    { "src": "icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }
+  ]
+}

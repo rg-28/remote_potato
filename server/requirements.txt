@@ -1,0 +1,8 @@
+# Pinned. Install with: pip install -r requirements.txt
+websockets==15.0.1
+pynput==1.8.1
+six==1.17.0                                   # pynput dependency
+python-xlib==0.33 ; sys_platform == "linux"   # pynput X11 backend
+evdev==2.0.0 ; sys_platform == "linux"        # pynput dependency; also our uinput backend
+qrcode==8.2
+colorama==0.4.6 ; sys_platform == "win32"     # qrcode dependency on Windows

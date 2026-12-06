@@ -1,0 +1,12 @@
+.venv/
+__pycache__/
+*.pyc
+extension/dist/
+android/.gradle/
+android/build/
+android/app/build/
+android/local.properties
+android/.idea/
+*.iml
+relay/certs/
+relay/native-host/

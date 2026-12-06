@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#101217">
+<meta name="referrer" content="no-referrer">
+<meta name="mobile-web-app-capable" content="yes">
+<title>Remote Potato</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="style.css">
+<script src="app.js" defer></script>
+</head>
+<body>
+<svg width="0" height="0" class="sprite" aria-hidden="true">
+  <symbol id="i-prev" viewBox="0 0 24 24"><path d="M6 5h2.5v14H6zM20 5v14L9.5 12z"/></symbol>
+  <symbol id="i-next" viewBox="0 0 24 24"><path d="M15.5 5H18v14h-2.5zM4 5v14l10.5-7z"/></symbol>
+  <symbol id="i-play" viewBox="0 0 24 24"><path d="M7 4.5v15l12.5-7.5z"/></symbol>
+  <symbol id="i-pause" viewBox="0 0 24 24"><path d="M6 4.5h4v15H6zM14 4.5h4v15h-4z"/></symbol>
+  <symbol id="i-playpause" viewBox="0 0 24 24"><path d="M2.5 5v14l9-7zM14 5h3v14h-3zM19.5 5h3v14h-3z"/></symbol>
+  <symbol id="i-back" viewBox="0 0 24 24"><path d="M11 6v12L2.5 12zM21.5 6v12L13 12z"/></symbol>
+  <symbol id="i-fwd" viewBox="0 0 24 24"><path d="M13 6v12l8.5-6zM2.5 6v12L11 12z"/></symbol>
+  <symbol id="i-full" viewBox="0 0 24 24"><path d="M4 4h6v2.2H6.2V10H4zM14 4h6v6h-2.2V6.2H14zM4 14h2.2v3.8H10V20H4zM17.8 14H20v6h-6v-2.2h3.8z"/></symbol>
+  <symbol id="i-vol-down" viewBox="0 0 24 24"><path d="M3 9h4l5-4v14l-5-4H3zM15 11h6v2.2h-6z"/></symbol>
+  <symbol id="i-vol-up" viewBox="0 0 24 24"><path d="M3 9h4l5-4v14l-5-4H3zM17 8.5h2.2v2.4h2.4v2.2h-2.4v2.4H17v-2.4h-2.4v-2.2H17z"/></symbol>
+  <symbol id="i-mute" viewBox="0 0 24 24"><path d="M3 9h4l5-4v14l-5-4H3zM15.2 8.4l1.6-1.6 2.2 2.2 2.2-2.2 1.6 1.6-2.2 2.2 2.2 2.2-1.6 1.6-2.2-2.2-2.2 2.2-1.6-1.6 2.2-2.2z"/></symbol>
+</svg>
+
+<header class="bar">
+  <span id="dot" class="dot"></span>
+  <span id="conn-text" class="conn-text">Starting…</span>
+  <span id="mode-badge" class="badge" hidden></span>
+</header>
+
+<section id="pair" class="pair" hidden>
+  <form id="pair-form" autocomplete="off">
+    <h1>Remote Potato</h1>
+    <label id="pair-label" for="pair-input">PIN or pairing code</label>
+    <input id="pair-input" name="code" autocapitalize="characters" spellcheck="false" maxlength="16" required>
+    <button class="btn primary" type="submit">Connect</button>
+    <p id="pair-hint" class="hint"></p>
+    <p id="pair-error" class="error" hidden></p>
+  </form>
+</section>
+
+<main id="remote" class="remote" hidden>
+  <section id="now" class="now" hidden>
+    <div id="title" class="title">—</div>
+    <input id="progress" class="progress" type="range" min="0" max="1000" value="0" aria-label="Position">
+    <div class="times"><span id="time">0:00</span><span id="duration">0:00</span></div>
+  </section>
+
+  <div id="profile" class="segmented" role="radiogroup" aria-label="Control profile" hidden>
+    <button type="button" data-profile="media" role="radio">Media keys</button>
+    <button type="button" data-profile="browser" role="radio">Browser keys</button>
+  </div>
+
+  <div class="grid">
+    <button class="btn" data-cmd="prev" aria-label="Previous"><svg><use href="#i-prev"/></svg></button>
+    <button class="btn big" id="play" data-cmd="play_pause" aria-label="Play / pause"><svg><use id="play-icon" href="#i-playpause"/></svg></button>
+    <button class="btn" data-cmd="next" aria-label="Next"><svg><use href="#i-next"/></svg></button>
+
+    <button class="btn" data-cmd="seek" data-delta="-10" data-repeat aria-label="Back 10 seconds"><svg><use href="#i-back"/></svg><small>10s</small></button>
+    <button class="btn" data-cmd="fullscreen" aria-label="Fullscreen"><svg><use href="#i-full"/></svg></button>
+    <button class="btn" data-cmd="seek" data-delta="10" data-repeat aria-label="Forward 10 seconds"><svg><use href="#i-fwd"/></svg><small>10s</small></button>
+
+    <button class="btn" data-cmd="volume_down" data-repeat aria-label="Volume down"><svg><use href="#i-vol-down"/></svg></button>
+    <button class="btn" id="mute" data-cmd="mute" aria-label="Mute"><svg><use href="#i-mute"/></svg></button>
+    <button class="btn" data-cmd="volume_up" data-repeat aria-label="Volume up"><svg><use href="#i-vol-up"/></svg></button>
+  </div>
+
+  <div id="volume-row" class="slider-row" hidden>
+    <svg class="slider-icon"><use href="#i-vol-down"/></svg>
+    <input id="volume" type="range" min="0" max="100" step="1" value="50" aria-label="Volume">
+    <span id="volume-value" class="slider-value">–</span>
+  </div>
+
+  <section id="touchpad-section" class="touchpad-section" hidden>
+    <button type="button" id="touchpad-toggle" class="link">Show touchpad</button>
+    <div id="touchpad-body" hidden>
+      <div id="touchpad" class="touchpad">
+        <span>Drag to move · tap to click<br>two-finger tap = right click · two-finger drag = scroll</span>
+      </div>
+      <div class="pad-buttons">
+        <button class="btn" data-cmd="mouse_click" data-button="left">Left click</button>
+        <button class="btn" data-cmd="mouse_click" data-button="right">Right click</button>
+      </div>
+      <label class="slider-row small">Speed
+        <input id="sensitivity" type="range" min="0.5" max="4" step="0.25" value="1.5">
+      </label>
+    </div>
+  </section>
+</main>
+
+<div id="toast" class="toast" role="status" hidden></div>
+</body>
+</html>
