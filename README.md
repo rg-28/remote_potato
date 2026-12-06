@@ -22,6 +22,15 @@ Mode B   phone ──https/wss──▶ relay/ ◀──wss── extension/ ─
 
 Protocol details: [docs/PROTOCOL.md](docs/PROTOCOL.md).
 
+### The phone remote
+
+* **Now-playing card**: the video thumbnail or album art (extension mode), title, channel or artist,
+  and a seek bar. In local mode it shows your laptop and the media keys / browser keys switch.
+* **Gestures on the card**: swipe ←/→ to seek 10 s (a long swipe seeks 30 s), swipe ↑/↓ for volume,
+  double-tap to play or pause. A short on-card flash confirms each one.
+* **Thumb zone**: −10 s, previous, play/pause, next, +10 s, then a volume bar (a slider when the
+  absolute volume can be set), then Mute, Fullscreen and Skip (or Touchpad in local mode).
+
 ---
 
 ## Mode A: local server
@@ -249,7 +258,7 @@ Relay environment variables and flags: `PORT`, `HOST`, `PUBLIC_URL` (used in the
 **Chrome / Edge:** open `chrome://extensions` (or `edge://extensions`), enable **Developer mode**,
 click **Load unpacked** and select `extension/src`.
 
-**Firefox (121+):**
+**Firefox (128+):**
 
 ```bash
 python3 extension/build.py            # writes extension/dist/firefox and .zip files for both browsers
@@ -287,9 +296,18 @@ the toolbar badge shows **ON**.
 It calls the standard element APIs: `play()`/`pause()`, `volume` (5% steps; volume-up unmutes),
 `muted`, `currentTime` (clamped), plus site-specific helpers:
 
-* **next/previous**: clicks the site's own button on YouTube (`.ytp-next-button`/`.ytp-prev-button`)
-  and Prime Video (next episode). "Previous" restarts the current video when it's more than 3 s in.
-  Generic sites don't support "next" (the phone shows a notice).
+* **next/previous**: triggers the page's own Media Session "next track"/"previous track" action, the
+  same thing your keyboard's ⏭/⏮ media keys do. This works on YouTube, YouTube Music, Spotify Web,
+  SoundCloud and most players. A tiny script (`mainworld.js`) runs in the page to see those handlers.
+  If the page has none, it clicks the site's own button (YouTube, YouTube Music, Prime Video next episode).
+  "Previous" behaves like the site's ⏮ button: more than ~3 s into a track it restarts the track, and a
+  quick second press goes to the previous one. On YouTube outside a playlist that means the previous
+  page in your history. Sites with neither handler nor button don't support "next" (the phone shows a
+  notice). For tabs that were already open when the extension loaded, reload the tab once.
+* **skip**: presses the Skip button the site is showing right now: YouTube's *Skip Ad*, Prime Video's
+  *Skip Intro* / *Skip Recap*, or any visible "Skip …" button on other sites. The phone's Skip button
+  turns orange while there's something to skip. Otherwise it says "Nothing to skip right now".
+  Unskippable ads can't be skipped. Extension mode only.
 * **fullscreen**: `requestFullscreen()` requires a real user gesture, which a remote command never is,
   so browsers refuse it. The extension falls back to stretching the player over the whole page and
   switching the browser window to fullscreen (like F11). Press the button again, or Esc, to undo.
@@ -366,12 +384,13 @@ What they cover:
 * **Relay**: pairing, both forwarding directions, status sanitising, last status for late phones,
   reconnect with secret, code kept across relay restarts, quick reconnect hidden from the phone,
   second phone takes over, code rotation, reaper, rate limits, room cap, code guessing lockout, QR endpoint.
-* **Firefox e2e** (43 checks): the built extension pairs through the popup (code and QR); every command
+* **Firefox e2e** (55 checks): the built extension pairs through the popup (code and QR); every command
   works on a real `<video>` (play/pause, volume, set_volume, mute, volume-up unmutes, seek, seek_to,
-  clamping, prev, next → "unsupported", pseudo-fullscreen covering the viewport and back); the decoy
+  clamping, prev, next → "unsupported", next/prev through a page's Media Session handlers, skip (clicks a visible Skip button, ignores "Skip navigation" and countdowns), artwork and artist on the phone, pseudo-fullscreen covering the viewport and back); the decoy
   preview video is left alone; a video inside an iframe is controlled; the extension reconnects with
   the same code; the real phone UI works in relay mode (title, play icon, seeking) and explains unknown
-  codes; the phone UI works against Mode A (buttons, profile switch, touchpad drag and tap, wrong PIN).
+  codes; the phone UI works against Mode A (buttons, profile switch, touchpad drag and tap, swipe and
+  double-tap gestures on the card, wrong PIN).
   A separate 150 s idle run confirmed Firefox keeps the background connected.
 * **Android app**: built (debug + minified release, lint clean of errors) and run on an API 34
   emulator against a real Mode A server: setup screen, opening the URL, button taps (one event per

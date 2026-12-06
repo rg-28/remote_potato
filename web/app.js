@@ -147,9 +147,10 @@
       case 'hello':
         state.caps = new Set(msg.caps || []);
         if (msg.mode === 'relay') state.peer = !!msg.peer;
+        state.profiles = msg.profiles || {};
         applyCaps();
         if (msg.profile) renderProfile(msg.profile);
-        renderConn();
+        renderStatus();
         break;
       case 'profile':
         renderProfile(msg.profile);
@@ -169,6 +170,7 @@
         if (msg.code === 'replaced') stop('Another phone connected with this code.');
         else if (msg.code === 'rate_limited') toast('Slow down a little');
         else if (msg.code === 'no_video') toast('No video found on the tab');
+        else if (msg.code === 'no_skip') toast('Nothing to skip right now');
         else if (msg.code === 'no_peer') toast('Extension not connected');
         else toast(`Error: ${msg.detail || msg.code}`);
         break;
@@ -194,12 +196,13 @@
 
   function applyCaps() {
     const has = (c) => state.caps.has(c);
-    $('mode-badge').hidden = false;
-    $('mode-badge').textContent = state.mode === 'relay' ? 'extension' : 'local';
     $('profile').hidden = !has('profile');
     $('touchpad-section').hidden = !has('mouse');
+    $('touchpad-toggle').hidden = !has('mouse');
     $('volume-row').hidden = !has('set_volume');
+    $('volume-label').hidden = has('set_volume');
     $('now').hidden = !has('status');
+    $('skip').hidden = !has('skip');
     for (const el of document.querySelectorAll('[data-cmd]')) {
       const cmd = el.dataset.cmd;
       const needed = cmd.startsWith('mouse_') ? 'mouse' : cmd;
@@ -208,9 +211,11 @@
   }
 
   function renderProfile(profile) {
+    state.profile = profile;
     for (const b of $('profile').querySelectorAll('button')) {
       b.setAttribute('aria-checked', String(b.dataset.profile === profile));
     }
+    renderStatus();
   }
 
   function fmt(sec) {
@@ -221,13 +226,23 @@
     return (h ? h + ':' : '') + mm + ':' + String(s).padStart(2, '0');
   }
 
+  function setFill(input) {
+    const pct = ((input.value - input.min) / (input.max - input.min)) * 100;
+    input.style.setProperty('--pct', `${pct}%`);
+  }
+
   function renderStatus() {
     const s = state.status;
     const known = typeof s.paused === 'boolean';
     $('play-icon').setAttribute('href', !known ? '#i-playpause' : s.paused ? '#i-play' : '#i-pause');
     $('mute').classList.toggle('on', !!s.muted);
-    if (state.caps.has('status')) {
-      $('title').textContent = s.title || (state.peer ? 'No video on the controlled tab' : 'Waiting for the browser…');
+    $('mute').querySelector('span').textContent = s.muted ? 'Unmute' : 'Mute';
+    $('skip').classList.toggle('ready', !!s.canSkip);
+    $('skip-label').textContent = s.canSkip ? 'Skip now' : 'Skip';
+
+    if (state.mode === 'relay') {
+      $('title').textContent = s.title || (state.peer ? 'Nothing playing on the controlled tab' : 'Waiting for the browser…');
+      $('subtitle').textContent = [s.artist, s.site].filter(Boolean).join(' · ');
       const dur = Number(s.duration);
       const live = !Number.isFinite(dur) || dur <= 0;
       $('progress').disabled = live;
@@ -235,14 +250,59 @@
       if (!state.scrubbing) {
         $('time').textContent = fmt(s.time);
         $('progress').value = live ? 0 : Math.round(((Number(s.time) || 0) / dur) * 1000);
+        setFill($('progress'));
       }
+    } else if (state.mode === 'local') {
+      $('title').textContent = 'Your laptop';
+      const label = (state.profiles || {})[state.profile];
+      $('subtitle').textContent = label ? `System-wide control · ${label}` : 'System-wide control';
     }
+    renderArtwork(state.mode === 'relay' ? s.artwork : '');
+
     if (typeof s.volume === 'number' && !state.draggingVolume) {
       const pct = Math.round(s.volume * 100);
       $('volume').value = pct;
-      $('volume-value').textContent = s.muted ? 'muted' : pct;
+      setFill($('volume'));
+      $('volume-value').textContent = s.muted ? 'off' : pct;
     }
     renderConn();
+  }
+
+  // Artwork from the extension (https only; the relay drops anything else). A broken or missing
+  // image falls back to the logo.
+  let shownArt = null;
+  function renderArtwork(url) {
+    url = typeof url === 'string' && url.startsWith('https://') ? url : '';
+    if (url === shownArt) return;
+    shownArt = url;
+    const img = $('art'), bg = $('art-bg');
+    img.hidden = bg.hidden = true;
+    $('art-fallback').toggleAttribute('hidden', false);  // SVG elements have no .hidden property
+    $('ambient').style.backgroundImage = '';
+    if (!url) return;
+    img.onload = () => {
+      if (shownArt !== url) return;
+      // Video thumbnails fill the frame; square album art is shown whole over its blurred copy.
+      img.classList.toggle('cover', img.naturalWidth / img.naturalHeight > 1.25);
+      img.hidden = bg.hidden = false;
+      $('art-fallback').toggleAttribute('hidden', true);
+      $('ambient').style.backgroundImage = `url("${url.replace(/"/g, '%22')}")`;
+    };
+    img.onerror = () => {};
+    img.src = bg.src = url;
+  }
+
+  // Short confirmation over the artwork (gestures, skip...).
+  let hudTimer = 0;
+  function hud(icon, text) {
+    const el = $('hud');
+    $('hud-icon').setAttribute('href', icon);
+    $('hud-text').textContent = text;
+    el.hidden = true;
+    void el.offsetWidth;  // restart the animation
+    el.hidden = false;
+    clearTimeout(hudTimer);
+    hudTimer = setTimeout(() => { el.hidden = true; }, 900);
   }
 
   let toastTimer = 0;
@@ -308,6 +368,7 @@
   const progress = $('progress');
   progress.addEventListener('input', () => {
     state.scrubbing = true;
+    setFill(progress);
     $('time').textContent = fmt((progress.value / 1000) * state.status.duration);
   });
   progress.addEventListener('change', () => {
@@ -320,6 +381,7 @@
   let volTimer = 0, volPending = null;
   volume.addEventListener('input', () => {
     state.draggingVolume = true;
+    setFill(volume);
     $('volume-value').textContent = volume.value;
     volPending = Number(volume.value);
     if (!volTimer) {
@@ -345,7 +407,66 @@
   $('touchpad-toggle').addEventListener('click', () => {
     const body = $('touchpad-body');
     body.hidden = !body.hidden;
-    $('touchpad-toggle').textContent = body.hidden ? 'Show touchpad' : 'Hide touchpad';
+    $('touchpad-toggle').classList.toggle('on', !body.hidden);
+    if (!body.hidden) body.scrollIntoView({ behavior: 'smooth', block: 'end' });
+  });
+
+  // ---------- gestures on the now-playing card ----------
+  // Swipe left/right: seek 10 s (long swipe: 30 s). Swipe up/down: volume. Double-tap: play/pause.
+
+  const hero = $('hero');
+  let swipe = null;
+  let lastTap = 0;
+
+  function gestureUsed() {
+    try { localStorage.setItem('rp.gestures', '1'); } catch {}
+    $('gesture-hint').hidden = true;
+  }
+  try { if (localStorage.getItem('rp.gestures')) $('gesture-hint').hidden = true; } catch {}
+
+  hero.addEventListener('pointerdown', (e) => {
+    if (e.target.closest('input, button')) return;
+    e.preventDefault();  // no text selection or native drag while swiping
+    swipe = { id: e.pointerId, x: e.clientX, y: e.clientY };
+    hero.setPointerCapture(e.pointerId);
+  });
+  hero.addEventListener('pointercancel', () => { swipe = null; });
+  hero.addEventListener('pointerup', (e) => {
+    if (!swipe || swipe.id !== e.pointerId) return;
+    const dx = e.clientX - swipe.x, dy = e.clientY - swipe.y;
+    swipe = null;
+    const ax = Math.abs(dx), ay = Math.abs(dy);
+
+    if (ax < 12 && ay < 12) {  // a tap: two in a row toggle playback
+      const now = performance.now();
+      if (now - lastTap < 350) {
+        lastTap = 0;
+        if (send('play_pause')) {
+          hud(state.status.paused === false ? '#i-pause' : '#i-play', '');
+          gestureUsed();
+        }
+      } else {
+        lastTap = now;
+      }
+      return;
+    }
+    if (ax > 40 && ax > ay * 1.2) {
+      const delta = Math.sign(dx) * (ax > hero.clientWidth * 0.45 ? 30 : 10);
+      if (send('seek', { delta })) {
+        hud(delta > 0 ? '#i-forward10' : '#i-replay10', `${delta > 0 ? '+' : '−'}${Math.abs(delta)}s`);
+        gestureUsed();
+      }
+    } else if (ay > 40 && ay > ax * 1.2) {
+      const up = dy < 0;
+      const steps = Math.min(5, Math.max(1, Math.round(ay / 60)));
+      for (let i = 0; i < steps; i++) send(up ? 'volume_up' : 'volume_down', {}, i === 0);
+      const vol = state.status.volume;
+      const text = typeof vol === 'number'
+        ? `${Math.round(Math.min(1, Math.max(0, vol + (up ? 1 : -1) * steps * 0.05)) * 100)}%`
+        : `${up ? '+' : '−'}${steps}`;
+      hud(up ? '#i-vol-up' : '#i-vol-down', text);
+      gestureUsed();
+    }
   });
 
   const pad = $('touchpad');
